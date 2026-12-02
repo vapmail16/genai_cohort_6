@@ -252,7 +252,7 @@ def _show_overview() -> None:
 
     st.markdown("#### 🧭 How to use this module")
     st.markdown("""
-Pick a sub-page from the menu above. Each one follows the same pattern: **plain-English summary → the eras one by
+Pick a sub-page from the menu above. On Embeddings, Indexes and Databases a second menu opens a **full page for each era** (worked example, live demo, code). Each overview follows the same pattern: **plain-English summary → the eras one by
 one (problem, how it works, example, what was still missing) → timeline and table → key takeaways.**
 Start with 📈 **Embeddings**, then 🏗️ **Indexes**, then 🗄️ **Databases**. Use 🧮 **Memory calculator** when you
 want real numbers, and 📡 **What's new** for this year's changes.
@@ -284,7 +284,21 @@ want real numbers, and 📡 **What's new** for this year's changes.
     ])
 
 
+def _era_picker(module_name: str, key: str) -> bool:
+    """Show the era menu. Returns True when a full era page was rendered (so the overview should be skipped)."""
+    import importlib
+    pages = importlib.import_module(module_name).PAGES
+    overview = "📋 Overview of all eras"
+    choice = st.selectbox("Pick an era for its full page:", [overview, *pages], key=key)
+    if choice == overview:
+        return False
+    pages[choice]()
+    return True
+
+
 def _show_embeddings() -> None:
+    if _era_picker("evolution_embeddings", "evo_emb_era"):
+        return
     st.markdown("### 📈 Embeddings — how vectors got smarter")
     plain_english(
         "An embedding turns text into a list of numbers so that **similar meaning = similar numbers**. Over 50 years "
@@ -294,6 +308,7 @@ def _show_embeddings() -> None:
     )
 
     st.markdown("#### The six eras, one by one")
+    st.caption("Quick read below — pick an era from the menu above for its full page with examples, a demo and code.")
     _era_story(EMBEDDING_ERAS)
 
     st.markdown("#### 🧪 Try it: counting words vs understanding meaning")
@@ -330,6 +345,8 @@ def _show_embeddings() -> None:
 
 
 def _show_indexes() -> None:
+    if _era_picker("evolution_indexes", "evo_idx_era"):
+        return
     st.markdown("### 🏗️ Indexes — how search got faster")
     plain_english(
         "Finding the nearest vectors by comparing against **every** stored vector is perfectly accurate but slow "
@@ -340,6 +357,7 @@ def _show_indexes() -> None:
     st.markdown("The trade-off every index makes: **speed** vs **recall** (did we miss any true neighbours?) vs **memory**.")
 
     st.markdown("#### The six steps, one by one")
+    st.caption("Quick read below — pick an era from the menu above for its full page with examples, a demo and code.")
     _era_story(INDEX_ERAS, labels=("⚙️ How it works", "🧩 Analogy", "✅ Why it helped", "⚠️ Weak spot"))
 
     st.markdown("#### 🧮 Try it: how much work does one query take?")
@@ -385,6 +403,8 @@ def _show_indexes() -> None:
 
 
 def _show_databases() -> None:
+    if _era_picker("evolution_databases", "evo_db_era"):
+        return
     st.markdown("### 🗄️ Databases — where vectors live")
     plain_english(
         "An index only *searches*. A real application also needs to **add, update and delete** items, **filter** by "
@@ -395,6 +415,7 @@ def _show_databases() -> None:
     )
 
     st.markdown("#### The five eras, one by one")
+    st.caption("Quick read below — pick an era from the menu above for its full page with examples, a demo and code.")
     _era_story(DATABASE_ERAS, labels=("⚙️ What it is", "🧩 Analogy", "🌍 Example", "⚠️ Trade-off"))
 
     st.markdown("#### 🧭 Try it: which kind fits you?")

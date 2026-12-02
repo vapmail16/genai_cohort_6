@@ -2,6 +2,22 @@
 
 An interactive Streamlit application designed to help you learn and understand vector databases through hands-on examples, visualizations, and practical demonstrations.
 
+## 🆕 Dec 2026 update — what changed
+
+- **Payload fix:** each point now stores the **full chunk** (`text`), `source_file`, `page`, `embed_model`, `chunking` — the RAG app needs these for grounded answers and page citations.
+- **Sentence-aware chunking** (`chunking="sentence"`) alongside fixed-size windows.
+- **Hybrid collections** (`hybrid=True`): named dense vector `dense` + sparse vector `bm25` (IDF modifier) per point → enables hybrid search in the RAG app. Use a separate collection, e.g. `cohort_pdf_hybrid`.
+- **int8 scalar quantization** option and **contextual chunking** (doc + page prefix before embedding).
+- Batched upserts, payload index on `source_file`, embedding model cached once per process, normalised embeddings.
+- `--qdrant-url :memory:` runs Qdrant in-process (no server) for offline demos.
+- OpenAI embeddings page updated from ada-002 / old SDK to `text-embedding-3-*` (removed undisclosed "175B params / GPT-3.5" claims).
+- New page **🧭 Evolution & 2026 updates**: embeddings, indexes and vector-DB timelines, a real memory calculator (float32 / int8 / binary / Matryoshka) and what's new in 2026.
+
+```bash
+python qdrant_pdf_pipeline.py GDPR_FINAL_EPSU.pdf --hybrid --chunking sentence --collection cohort_pdf_hybrid
+pytest -m "not slow"     # includes offline real-PDF → in-memory Qdrant tests
+```
+
 ## 🚀 Features
 
 - **Interactive Vector Fundamentals**: Create and visualize your own vectors
@@ -268,8 +284,12 @@ pytest -m slow         # loads sentence-transformers (downloads model on first r
 
 **App won't start?**
 - Make sure you have Python 3.7+ installed
-- Check that all dependencies are installed: `pip install -r requirements.txt`
+- Use a project venv: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
 - Try running: `streamlit run streamlit_app.py --server.port 8501`
+
+**Embeddings / `sentence-transformers` errors (Intel Mac)?**
+- `requirements.txt` pins `torch==2.2.2` and `numpy<2` for x86_64 macOS wheels.
+- If you see `tokenizers` or NumPy 2 errors, recreate `.venv` and reinstall from `requirements.txt`.
 
 **Visualizations not showing?**
 - Make sure you have a stable internet connection (for Plotly)

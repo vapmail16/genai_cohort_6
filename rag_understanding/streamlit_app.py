@@ -9,12 +9,14 @@ import random
 from datetime import datetime
 
 # Import our custom modules
+from teaching_helpers import plain_english
 from app_modules import (
     show_rag_fundamentals, show_rag_architectures, show_implementation_strategies,
     show_real_world_applications, show_performance_optimization, show_best_practices
 )
 from rag_lab import show_rag_lab
 from advanced_rag_tab import show_advanced_rag
+from modern_rag_pages import show_rag_evolution, show_modern_retrieval, show_vectorless_rag
 
 # Page configuration
 st.set_page_config(
@@ -100,6 +102,9 @@ def main():
             "📋 Best Practices & Tips",
             "🤖 Live RAG Demo (Qdrant + OpenAI)",
             "🚀 Advanced RAG",
+            "🧭 RAG Evolution & 2026 Radar",
+            "🔀 Hybrid Search & Retrieval Eval",
+            "🌳 Vectorless RAG",
         ]
     )
     
@@ -121,14 +126,55 @@ def main():
         show_rag_lab()
     elif page == "🚀 Advanced RAG":
         show_advanced_rag()
+    elif page == "🧭 RAG Evolution & 2026 Radar":
+        show_rag_evolution()
+    elif page == "🔀 Hybrid Search & Retrieval Eval":
+        show_modern_retrieval()
+    elif page == "🌳 Vectorless RAG":
+        show_vectorless_rag()
 
 def show_home():
     st.markdown("""
     ## Welcome to the RAG Understanding Interactive Tutorial! 🚀
     
-    This comprehensive interactive application will help you master Retrieval-Augmented Generation (RAG) 
+    This comprehensive interactive application will help you master Retrieval-Augmented Generation (RAG)
     through hands-on examples, visualizations, and practical demonstrations.
-    
+    """)
+
+    plain_english(
+        "An LLM like ChatGPT only knows what it saw in training — not your company's policies, today's "
+        "news or the PDF on your desk. **RAG** fixes that: before the model answers, we **search** your "
+        "documents for the most relevant passages and **paste them into the prompt**. The model then "
+        "answers from that evidence and can cite where it came from.",
+        analogy="An **open-book exam**. Without RAG the student answers from memory (and sometimes "
+        "makes things up). With RAG they first look up the right pages, then write the answer.",
+    )
+
+    st.markdown("""
+    #### The whole idea in 4 steps
+    1. **Prepare (once)** — split documents into chunks, embed each chunk, store them in a vector database
+    2. **Retrieve** — embed the user's question and fetch the closest chunks
+    3. **Augment** — put those chunks into the prompt: *"Answer using only this context…"*
+    4. **Generate** — the LLM writes the answer, ideally with citations
+
+    **Real-world example:** an HR chatbot. An employee asks *"How many days of parental leave do I get?"* —
+    RAG finds the paragraph in the HR policy PDF and the bot answers from it, instead of guessing.
+
+    ### Suggested learning path
+    | Step | Module | You'll be able to… |
+    |---|---|---|
+    | 1 | 🔍 RAG Fundamentals | explain RAG and its parts |
+    | 2 | 🤖 Live RAG Demo | run real RAG over a PDF and compare answers with and without it |
+    | 3 | 🏗️ RAG Architectures | tell naive RAG from HyDE, corrective, graph and agentic RAG |
+    | 4 | 🔀 Hybrid Search & Retrieval Eval | combine keyword + meaning search and measure retrieval quality |
+    | 5 | 🚀 Advanced RAG | see production patterns, enterprise concerns and RAGAS evaluation |
+    | 6 | ⚙️ Implementation → ⚡ Performance → 📋 Best Practices | plan, tune and ship a RAG system |
+    | 7 | 🌍 Real-World Applications | match RAG patterns to business problems |
+    | 8 | 🌳 Vectorless RAG → 🧭 Evolution & 2026 | know the newer alternatives and what changed |
+
+    > **Prerequisite:** the Live demo searches PDFs you ingested in the **Vector DB tutorial**
+    > (`vector_db_understanding` → 📦 Qdrant PDF lab), and needs an OpenAI API key for the answer step.
+
     ### What You'll Learn:
     - **RAG Fundamentals**: Understanding the core concepts, components, and how RAG works
     - **RAG Architectures**: 9 different RAG patterns from Naive to Agentic RAG
@@ -139,7 +185,11 @@ def show_home():
     - **🤖 Live RAG Demo**: End-to-end pipeline using real Qdrant Cloud + OpenAI — ask questions
       against documents you ingested, compare RAG vs No-RAG, inspect retrieved chunks, and
       compare prompt strategies side-by-side
-    
+    - **🚀 Advanced RAG**: Production pipeline, latest principles, enterprise patterns, RAGAS evaluation and pitfalls
+    - **🧭 RAG Evolution & 2026 Radar**: How RAG developed and what's new
+    - **🔀 Hybrid Search & Retrieval Eval**: Keyword + semantic search, and how to measure retrieval
+    - **🌳 Vectorless RAG**: Navigating long documents with an LLM instead of vector similarity
+
     ### How to Use This Tutorial:
     1. **Navigate** through modules using the sidebar
     2. **Interact** with visualizations and examples

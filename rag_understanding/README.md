@@ -2,6 +2,29 @@
 
 An interactive Streamlit application designed to help you learn and understand Retrieval-Augmented Generation (RAG) through hands-on examples, visualizations, and practical demonstrations.
 
+## 🆕 Dec 2026 update — what changed
+
+**Bug fixes**
+- The LLM now receives the **full chunk text** (`payload["text"]`). Before, only the 200-char `text_preview` was sent — half of every 400-char chunk was lost. Old collections still work (fallback to `text_preview`) but **re-ingest** to get the fix.
+- Citations now show **source_file + page** (ingestion previously stored neither, so sources showed "unknown" and metadata filters had nothing to filter).
+- HyDE path in the Live RAG Demo crashed (`RagResult` import + dict-as-answer) — fixed.
+- Embedding model and cross-encoder are loaded **once** (were reloaded on every query).
+
+**New features**
+- **Hybrid search** (dense + BM25-style sparse, fused with RRF in one Qdrant call): sidebar "Retrieval mode = hybrid" in the Live RAG Demo; `rag_pipeline.retrieve_hybrid()`.
+- **Cross-encoder re-rank toggle** in the Live RAG Demo (over-fetch 20 → keep top-K).
+- **Retrieval evaluation** (recall@k, MRR, nDCG — no LLM judge): `rag_pipeline.evaluate_retriever()` + page "🔀 Hybrid Search & Retrieval Eval".
+- **🌳 Vectorless RAG** page (`vectorless_rag.py`): BM25 and PageIndex-style tree search where the LLM navigates the document's table of contents. Needs only an OpenAI key — no Qdrant.
+- **🧭 RAG Evolution & 2026 Radar** page: timeline 2020→2026, naive → advanced → agentic, tech radar, "which approach when", enterprise/banking controls.
+
+**Run it end to end**
+1. Vector app → 📦 Qdrant PDF lab → upload PDF → tick **Hybrid**, chunking **sentence**, collection `cohort_pdf_hybrid` → Ingest.
+2. RAG app → 🤖 Live RAG Demo → collection `cohort_pdf_hybrid`, Retrieval mode **hybrid**, optional re-rank → Ask.
+3. RAG app → 🔀 Hybrid Search & Retrieval Eval → compare dense / sparse / hybrid; run the eval.
+4. RAG app → 🌳 Vectorless RAG → upload the same PDF → ask in `tree` mode.
+
+**Tests:** `pytest -m "not slow"` (fully offline: real PDF → in-memory Qdrant → retrieval → stubbed LLM).
+
 ## 🚀 Features
 
 - **Interactive RAG Fundamentals**: Learn core concepts with hands-on examples

@@ -43,9 +43,17 @@ def show_rag_lab():
         This page connects to the **real Qdrant Cloud collection** you ingested in the
         *Qdrant PDF lab* tab and runs a **live RAG pipeline** using OpenAI as the generator.
 
-        > **Prerequisites**: a PDF must already be ingested (use the 📦 Qdrant PDF lab first),
-        > and `OPENAI_API_KEY` must be set in repo root `.env` (or `rag_understanding/.env`).
+        > **Before you start, this page needs:** (1) a running Qdrant (Qdrant Cloud or Docker — the
+        > in-memory mode of the PDF lab can't be shared with this app), (2) a PDF already ingested with the
+        > 📦 Qdrant PDF lab in the Vector DB app, using the same collection name, and (3) an `OPENAI_API_KEY`
+        > in repo root `.env` (or `rag_understanding/.env`). The first run also downloads ~90 MB of models.
         """
+    )
+    st.info(
+        "**🗣️ In plain English:** type a question → we find the most relevant passages of your PDF in Qdrant → "
+        "OpenAI writes an answer using only those passages and cites them.\n\n"
+        "**🧪 Try first:** ask a question whose answer you know is on a specific page. Check that page appears in "
+        "the sources, then open **RAG vs No-RAG** to see what the model says *without* your document."
     )
 
     # ── Sidebar / connection settings ─────────────────────────────────────────
@@ -79,13 +87,27 @@ def show_rag_lab():
         st.markdown("---")
         st.markdown("### ⚙️ Retrieval settings")
         top_k = st.slider("Top-K chunks", min_value=1, max_value=10, value=4,
-                          help="How many chunks to retrieve from Qdrant")
+                          help="How many text passages we hand the LLM. Too few and it misses facts; "
+                               "too many and it gets distracted (and costs more).")
         score_threshold = st.slider("Score threshold", 0.0, 1.0, 0.2, 0.05,
-                                    help="Filter out chunks below this cosine similarity")
+                                    help="Ignore passages less similar than this (cosine). 0.2–0.4 is a sensible "
+                                         "start for MiniLM. Not applied in hybrid mode (RRF scores are rank-based).")
         strategy = st.radio("Prompt strategy", ["stuff", "refine"],
-                            help="stuff = all chunks in one call; refine = iterative")
-        model = st.selectbox("LLM model", ["gpt-4o-mini", "gpt-4o", "gpt-3.5-turbo"],
+                            help="stuff = put all chunks into one prompt (fast, usual choice); "
+                                 "refine = answer from chunk 1, then improve it with each next chunk (more LLM calls)")
+        model = st.selectbox("LLM model", ["gpt-4o-mini", "gpt-4o"],
                              help="GPT-4o-mini is fast and cheap for demos")
+        st.radio(
+            "Retrieval mode", ["dense", "hybrid"], key="rag_retrieval_mode",
+            help="hybrid = meaning search + keyword (BM25) search, merged with RRF (Reciprocal Rank Fusion: each "
+                 "list votes by rank; items near the top of both win). Needs a collection ingested with "
+                 "'Hybrid (dense + sparse)' ticked in the Qdrant PDF lab.",
+        )
+        st.toggle(
+            "Cross-encoder re-rank", value=False, key="rag_rerank",
+            help="Fetch 20 candidates, then a slower, more careful model (a cross-encoder) reads the question "
+                 "and each chunk side by side and keeps the best top-K — like a librarian skimming a shortlist.",
+        )
 
     # ── Connectivity checks ────────────────────────────────────────────────────
     if not qdrant_url:
@@ -150,7 +172,7 @@ def _tab_ask(qdrant_url, qdrant_key, collection, openai_key, top_k, score_thresh
         help=(
             "Instead of embedding your question directly, the LLM first writes a "
             "hypothetical answer and we embed *that*. Questions and answers live in "
-            "different parts of embedding space — HyDE can improve recall by 5–15%."
+            "different parts of embedding space — HyDE often improves recall for vague questions (gains vary by dataset)."
         ),
     )
 
@@ -170,26 +192,27 @@ def _tab_ask(qdrant_url, qdrant_key, collection, openai_key, top_k, score_thresh
                     )
                     st.session_state["last_hyde_text"] = hypothetical_text
                     # Use the HyDE vector to retrieve, then generate normally
-                    from qdrant_client import QdrantClient
-                    client = QdrantClient(url=qdrant_url, api_key=qdrant_key or None)
+                    client = rp.make_client(qdrant_url, qdrant_key or None)
                     chunks = rp.retrieve_chunks(
                         client, collection, hyde_vec,
                         top_k=top_k, score_threshold=score_threshold,
                     )
                     context = rp.format_context(chunks)
-                    answer = rp.generate_answer(
-                        query=query, context=context,
+                    gen = rp.generate_answer(
+                        query=query,
+                        context=context or "No relevant documents were found in the knowledge base.",
                         strategy=strategy, model=model,
                         api_key=openai_key,
                     )
-                    # Wrap in a RagResult-like object for display
-                    from rag_pipeline import RagResult
-                    result = RagResult(
-                        query=query, answer=answer,
+                    # FIX: the dataclass is RAGResult (old code imported a name that
+                    # does not exist) and generate_answer returns a dict, not a string
+                    result = rp.RAGResult(
+                        query=query, answer=gen["answer"],
                         chunks=chunks, context=context,
-                        strategy=strategy, model=model,
+                        strategy=gen["strategy"], model=model,
                         retrieval_empty=(len(chunks) == 0),
-                        prompt_tokens=0, completion_tokens=0,
+                        prompt_tokens=gen["prompt_tokens"],
+                        completion_tokens=gen["completion_tokens"],
                     )
                 else:
                     result = rp.run_rag(
@@ -202,6 +225,8 @@ def _tab_ask(qdrant_url, qdrant_key, collection, openai_key, top_k, score_thresh
                         score_threshold=score_threshold,
                         strategy=strategy,
                         model=model,
+                        retrieval=st.session_state.get("rag_retrieval_mode", "dense"),
+                        rerank=st.session_state.get("rag_rerank", False),
                     )
             except Exception as exc:
                 st.error(f"Pipeline error: {exc}")
@@ -526,11 +551,12 @@ def _tab_token_usage():
                       height=350)
     st.plotly_chart(fig, use_container_width=True)
 
-    # Rough cost estimate (gpt-4o-mini pricing as of 2024)
-    input_cost = (prompt_t / 1_000_000) * 0.15
-    output_cost = (compl_t / 1_000_000) * 0.60
+    # Rough cost estimate — USD per 1M tokens (input, output); list prices as of 2024, check current pricing
+    price_in, price_out = {"gpt-4o": (2.50, 10.00)}.get(result.model, (0.15, 0.60))
+    input_cost = (prompt_t / 1_000_000) * price_in
+    output_cost = (compl_t / 1_000_000) * price_out
     st.caption(
-        f"💰 Estimated cost (gpt-4o-mini): "
+        f"💰 Estimated cost ({result.model}, 2024 list prices): "
         f"${input_cost:.6f} input + ${output_cost:.6f} output "
         f"= **${input_cost + output_cost:.6f}** per query"
     )
@@ -550,13 +576,15 @@ def _tab_token_usage():
 
 def _render_chunk(i: int, chunk) -> None:
     """Render a single RetrievedChunk with score badge and full text."""
-    score_pct = int(chunk.score * 100)
+    score_pct = int(min(max(chunk.score, 0.0), 1.0) * 100)  # RRF (hybrid) scores are small by design
     color = "#28a745" if score_pct >= 70 else "#ffc107" if score_pct >= 40 else "#dc3545"
     st.markdown(
         f"**[{i}]** &nbsp; "
         f"<span style='background:{color};color:white;padding:2px 8px;border-radius:4px;"
         f"font-size:0.8em'>{score_pct}% match</span> &nbsp; "
-        f"<span style='color:#888;font-size:0.85em'>📄 {chunk.source_file} · chunk #{chunk.chunk_index}</span>",
+        f"<span style='color:#888;font-size:0.85em'>📄 {chunk.source_file}"
+        + (f" · page {chunk.page}" if getattr(chunk, "page", None) else "")
+        + f" · chunk #{chunk.chunk_index}</span>",
         unsafe_allow_html=True,
     )
     st.markdown(f"> {chunk.text}")
@@ -593,6 +621,9 @@ def _tab_improve_scores(qdrant_url, qdrant_key, collection, openai_key, top_k):
     st.markdown("## 🔧 Score < 0.8? Here's How to Improve It")
     st.markdown(
         """
+        > 💡 The real goal is **the right passage ranked first**, not a big number. Good matches with the
+        > MiniLM model often score 0.5–0.7. Use the score as a clue, and check *which* passage came back.
+
         When retrieval scores come back below **0.8**, it doesn't mean the
         information isn't in the database — it often means the search isn't
         finding it efficiently. Three techniques fix this, in order of cost:
@@ -620,7 +651,8 @@ def _tab_improve_scores(qdrant_url, qdrant_key, collection, openai_key, top_k):
         "HNSW ef value (technique 2)",
         options=[32, 64, 128, 256, 512],
         value=128,
-        help="Default in Qdrant is typically 128. Higher = better recall, slightly slower.",
+        help="Qdrant's search ef defaults to the collection's ef_construct (100). Higher = better recall, slightly "
+             "slower. Small collections are often searched exactly, so ef may change nothing here.",
         key="improve_ef",
     )
 
@@ -786,7 +818,7 @@ def _show_score_chart(chunks, title: str, color: str) -> None:
     ))
     fig.update_layout(
         title=title,
-        xaxis=dict(range=[0, 1], title="Cosine similarity score"),
+        xaxis=dict(range=[0, 1], title="Score (cosine for vector search; reranker relevance after re-ranking)"),
         yaxis=dict(autorange="reversed"),
         height=max(250, len(chunks) * 50 + 80),
         margin=dict(l=10, r=60, t=40, b=20),
@@ -819,8 +851,11 @@ def _tab_evaluate(qdrant_url, qdrant_key, collection, openai_key, top_k, score_t
     st.markdown(
         """
         After running a RAG pipeline, how do you know if the answer is *actually good*?
-        This tab runs **4 evaluation metrics** (matching the official [RAGAS](https://docs.ragas.io) framework)
-        using LLM-as-judge — no labelled dataset required.
+        This tab runs **4 evaluation metrics** — simplified LLM-as-judge versions inspired by the
+        [RAGAS](https://docs.ragas.io) framework (not the official library) — no labelled dataset required.
+
+        **Faithfulness in plain English:** could every sentence in the answer be backed up by the retrieved
+        passages? A correct answer that comes from the model's own memory still scores low.
 
         | Metric | What it measures |
         |---|---|
@@ -853,7 +888,7 @@ def _tab_evaluate(qdrant_url, qdrant_key, collection, openai_key, top_k, score_t
     st.markdown("**Retrieved context** (the chunks the RAG answer was based on)")
     eval_context = st.text_area(
         "Context chunks",
-        placeholder="Paste the context that was sent to the LLM (one chunk per line, or separate with ---)",
+        placeholder="Paste the context that was sent to the LLM (separate chunks with --- or a blank line)",
         height=150,
         key="eval_context",
     )
@@ -868,10 +903,10 @@ def _tab_evaluate(qdrant_url, qdrant_key, collection, openai_key, top_k, score_t
         if not eval_query.strip() or not eval_answer.strip() or not eval_context.strip():
             st.error("Please fill in Question, Answer, and Context.")
             return
-        _require_credentials(qdrant_url, openai_key)
+        _require_credentials(qdrant_url or "not-needed", openai_key)  # this tab only calls OpenAI
 
-        # Split context on --- or newlines into list of strings
-        sep = "---" if "---" in eval_context else "\n"
+        # Split context on --- or blank lines (not single newlines, which would break one chunk into many)
+        sep = "---" if "---" in eval_context else "\n\n"
         contexts = [c.strip() for c in eval_context.split(sep) if c.strip()]
 
         rp = _pipeline()

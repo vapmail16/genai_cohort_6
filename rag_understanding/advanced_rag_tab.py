@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import streamlit as st
 
+from teaching_helpers import plain_english
+
 
 def show_advanced_rag() -> None:
     """Entry point called by streamlit_app.py."""
@@ -25,6 +27,11 @@ def show_advanced_rag() -> None:
         "**production-grade RAG systems** used in real enterprise settings in 2025–2026."
     )
 
+    plain_english(
+        "Basic RAG = search once, answer once. **Advanced RAG** adds small upgrades around that loop: better "
+        "chunking before indexing; query rewriting or HyDE before searching; hybrid search and reranking during "
+        "retrieval; and evaluation (RAGAS) afterwards to prove each upgrade actually helped.",
+    )
     tabs = st.tabs([
         "📦 Real-World Pipeline",
         "🔬 Latest Principles 2025–26",
@@ -73,10 +80,10 @@ def _section_pipeline() -> None:
             st.markdown(
                 """
                 #### Fixed-size chunking
-                Split every N tokens regardless of meaning.
+                Split every N **characters** regardless of meaning (`CharacterTextSplitter` counts characters).
 
                 ```python
-                from langchain.text_splitter import CharacterTextSplitter
+                from langchain_text_splitters import CharacterTextSplitter
 
                 splitter = CharacterTextSplitter(
                     chunk_size=512,
@@ -96,7 +103,8 @@ def _section_pipeline() -> None:
             st.markdown(
                 """
                 #### Semantic chunking (LlamaIndex approach)
-                Split at *meaning boundaries* — paragraph ends, section headers.
+                Split where the *topic changes*: it embeds each sentence and cuts where
+                neighbouring sentences suddenly become much less similar.
 
                 ```python
                 from llama_index.core.node_parser import (
@@ -113,7 +121,7 @@ def _section_pipeline() -> None:
                 ```
 
                 **Advantage:** Each chunk is a complete thought.
-                Retrieval scores are 15–25% higher for the same query.
+                Often retrieves more precisely (gains vary by document type — measure on your own data).
                 """
             )
 
@@ -135,8 +143,8 @@ def _section_pipeline() -> None:
             chunk_size = 5, overlap = 1 (20%)
 
             Chunk 1: A B C D E
-            Chunk 2:     D E F G H   ← D and E appear again = the bridge
-            Chunk 3:         G H I J
+            Chunk 2:         E F G H I   ← E appears again = the bridge
+            Chunk 3:                 I J
             ```
 
             **Rule of thumb:** 10–20% overlap for most documents.
@@ -240,7 +248,7 @@ def _section_latest_principles() -> None:
             The expanded vector lands closer to
             relevant chunks in embedding space.
 
-            *Effect:* +10–20% recall on vague queries.
+            *Effect:* often better recall on vague queries (illustrative — measure on your data).
             """
         )
 
@@ -258,7 +266,7 @@ def _section_latest_principles() -> None:
             hyde = llm("Write a paragraph
             that would answer: " + query)
             vector = embed(hyde)  # not the query!
-            results = qdrant.search(vector)
+            results = qdrant.query_points(collection, query=vector).points
             ```
 
             *Why it works:* the hypothetical answer
@@ -284,8 +292,9 @@ def _section_latest_principles() -> None:
         ```
 
         **Why not just use the cross-encoder for everything?**
-        A cross-encoder reads both texts together — it's 50–100× more accurate
-        but also 50–100× slower. You'd need ~5 seconds per query.
+        A cross-encoder reads both texts together — noticeably more accurate at ranking,
+        but it must run once per (question, chunk) pair. Scoring every chunk in a large
+        collection would take far too long per query.
         The two-stage pattern gives you *accuracy of a cross-encoder at
         near-speed of a bi-encoder*.
         """
@@ -307,10 +316,10 @@ def _section_latest_principles() -> None:
             **Example:**
             ```
             Doc A: rank 1 in dense, rank 3 in sparse, rank 2 in keyword
-            RRF = 1/(60+1) + 1/(60+3) + 1/(60+2) = 0.0490
+            RRF = 1/(60+1) + 1/(60+3) + 1/(60+2) = 0.0484
 
             Doc B: rank 5 in dense, rank 1 in sparse, rank 10 in keyword
-            RRF = 1/(60+5) + 1/(60+1) + 1/(60+10) = 0.0467
+            RRF = 1/(60+5) + 1/(60+1) + 1/(60+10) = 0.0461
             ```
 
             Doc A wins — it consistently appeared near the top across all
@@ -351,14 +360,15 @@ def _section_latest_principles() -> None:
             > - Keyword search finds nothing — that phrase doesn't appear verbatim
             > - Dense search finds: **"TCF (Treating Customers Fairly) framework, Principle 6"** — exactly right
 
-            **Together they never miss.** You fuse the results with RRF (see below) so the
+            **Together they miss far less.** You fuse the results with RRF (see below) so the
             document that appears near the top of ALL three lists wins.
 
             #### Real-world impact
-            Studies on domain-specific corpora (legal, medical, financial) show:
+            Illustrative numbers (typical of published results on legal, medical and financial text —
+            your own will differ):
             - Dense-only: ~72% recall
             - Sparse-only: ~65% recall
-            - Hybrid: **~89% recall** — consistently beats either alone
+            - Hybrid: **~89% recall** — usually beats either alone
             """
         )
 
@@ -398,7 +408,7 @@ sanctions European data privacy regulation fines maximum €20 million"
 
             # Now embed the EXPANDED query, not the original
             vector = embed(expanded)
-            results = qdrant.search(vector)
+            results = qdrant.query_points(collection, query=vector).points
             ```
 
             #### Before vs After
@@ -447,7 +457,7 @@ sanctions European data privacy regulation fines maximum €20 million"
             vector = embed(hypothetical)
 
             # Step 3: Search — now you're matching answer-to-answer, not question-to-answer
-            results = qdrant.search(vector)
+            results = qdrant.query_points(collection, query=vector).points
             ```
 
             #### Why does this work?
@@ -468,7 +478,7 @@ sanctions European data privacy regulation fines maximum €20 million"
             | Query is clear but documents use different vocabulary | HyDE |
             | Domain is highly technical (legal, medical) | HyDE |
             | You want to combine both | Run both, fuse with RRF |
-            | Latency is critical (< 200ms) | Query Expansion (HyDE adds 1 LLM call) |
+            | Latency is critical (< 200ms) | Neither — both add an LLM call; try hybrid search or a reranker instead |
             """
         )
 
@@ -608,7 +618,7 @@ def _section_advanced_features() -> None:
             **Vector search** excels at:
             - Paraphrases: *"data privacy rules"* → finds *"GDPR compliance requirements"*
             - Conceptual queries: *"side effects of blood thinners"*
-            - Cross-language: query in English, docs in French
+            - Cross-language: query in English, docs in French *(needs a multilingual embedding model — not the English-only MiniLM used here)*
 
             **Combined (hybrid):** wins on *both* domains simultaneously.
             """
@@ -635,7 +645,7 @@ def _section_advanced_features() -> None:
                             indices=bm25_indices,
                             values=bm25_values
                         ),
-                        using="sparse",
+                        using="bm25",  # this repo names the sparse vector "bm25"
                         limit=20
                     ),
                 ],
@@ -676,7 +686,7 @@ def _section_advanced_features() -> None:
         # Result: same meaning, half the tokens
         ```
 
-        **Results (published benchmarks):**
+        **Example results (illustrative, in the range reported for LLMLingua):**
         """
     )
 
@@ -689,7 +699,7 @@ def _section_advanced_features() -> None:
     })
     st.dataframe(df, hide_index=True, use_container_width=True)
     st.success(
-        "**Key insight:** compressing context doesn't hurt accuracy — it often *improves* it "
+        "**Key insight:** compressing context often costs little accuracy and can even *improve* it "
         "because you remove the distracting noise that causes the LLM to wander."
     )
 
@@ -1150,8 +1160,8 @@ def _section_ragas() -> None:
             #### 🎯 Answer Relevance
             *Does the answer actually address the question asked?*
 
-            RAGAS generates N alternative questions that the answer could
-            belong to, then checks if the original question is among them.
+            RAGAS asks an LLM to write N questions that this answer would fit,
+            embeds them, and scores how **similar** they are to the original question.
 
             Low score = the answer is factually correct but off-topic
             (e.g. asked about aspirin dosage, answered about ibuprofen).
@@ -1168,7 +1178,8 @@ def _section_ragas() -> None:
             contributed to the answer?
 
             If you retrieved 5 chunks and only 2 were relevant:
-            `Context Precision = 2/5 = 0.4`
+            roughly `2/5 = 0.4` (simplified — RAGAS also rewards putting the
+            relevant chunks at the **top** of the list)
 
             Low score → over-retrieval, noisy context, threshold too low.
             """
@@ -1188,6 +1199,9 @@ def _section_ragas() -> None:
 
     st.markdown("---")
     st.markdown("#### Running RAGAS in Python")
+    st.caption("⚠️ This snippet uses the RAGAS 0.1 API. Newer RAGAS versions use `EvaluationDataset` with fields "
+               "`user_input`, `response`, `retrieved_contexts`, `reference` and metric classes — check docs.ragas.io "
+               "for the version you install.")
     st.code(
         """
 from datasets import Dataset

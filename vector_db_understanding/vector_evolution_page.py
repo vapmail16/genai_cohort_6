@@ -7,7 +7,7 @@ Sub-pages (picked from a selectbox, like the other modules):
   🏗️ Indexes                       brute force → LSH → PQ/IVF → HNSW → DiskANN → quantization → GPU builds
   🗄️ Databases                     libraries → dedicated vector DBs → "vectors everywhere" → hybrid → enterprise
   🧮 Memory calculator             REAL arithmetic: float32 vs int8 vs binary vs Matryoshka-shortened
-  📡 What's new (2026)             the changes worth teaching this year
+  📡 What's new (2026)             nine topics, each a full page (see whats_new_2026.py)
 """
 
 from __future__ import annotations
@@ -166,48 +166,6 @@ DATABASE_ERAS = [
      "The car now comes with insurance paperwork and a compact city model.",
      "A bank can prove who searched what (audit log) and survive a data-centre outage.",
      "Mostly matters at large scale or in regulated industries — beginners can ignore it."),
-]
-
-# (title, what it is, why it matters, try it / example)
-WHATS_NEW = [
-    ("🔀 Hybrid search by default",
-     "Store a meaning vector **and** a keyword vector for every chunk, and merge both result lists on the server with RRF.",
-     "Meaning search misses exact codes and names; keyword search misses paraphrases. Together they miss far less.",
-     "Qdrant PDF lab → tick **Hybrid (dense + sparse)** when ingesting, then compare searches."),
-    ("🗜️ Quantization everywhere",
-     "Store each vector number with fewer bits (int8, binary, and newer types such as Qdrant's TurboQuant in 2026).",
-     "Memory is usually the biggest cost of a vector database. int8 cuts it about 4× with a small accuracy loss.",
-     "Use the 🧮 Memory calculator sub-page to see the GB numbers for your own data size."),
-    ("🪆 Matryoshka dimensions",
-     "Some models are trained so the **first N numbers** of a vector are already a good, smaller vector — like nesting dolls.",
-     "Cut 3072 → 512 numbers for an index about 6× smaller. **Only** works for models trained this way "
-     "(OpenAI text-embedding-3, Nomic, Qwen3-Embedding…); cutting other models' vectors ruins them.",
-     "In the Memory calculator, set *Matryoshka-shortened to* 512 and compare."),
-    ("🖼️ Multimodal embeddings",
-     "One vector space for text, images, PDFs (and for some models audio/video), e.g. Gemini Embedding 2 (Mar 2026).",
-     "Charts, screenshots and scanned pages become searchable with a normal text question.",
-     "*'Show me the slide with the revenue chart'* finds the slide image directly."),
-    ("🔬 Late interaction / multi-vector",
-     "Keep one small vector **per word** (ColBERT) or per page patch (ColPali) instead of one per passage.",
-     "More precise matching — great for re-ranking — but uses much more storage.",
-     "Often used as a second step: fast single-vector search → multi-vector re-rank of the top 100."),
-    ("👍 Relevance feedback",
-     "Steer a search with examples: *'more like this one, less like that one'* (Qdrant 1.17 Relevance Feedback Query, Feb 2026).",
-     "Lets users improve results by clicking 👍 / 👎 instead of rewriting their question.",
-     "A recruiter marks two good CVs and one bad one; the next results move towards the good ones."),
-    ("🏁 Leaderboards move fast",
-     "MTEB is a public scoreboard for embedding models. In 2026 open models (Qwen3- and Gemma-based) lead; "
-     "OpenAI text-embedding-3 is mid-table.",
-     "The 'best' model changes every few months — and the leaderboard may not reflect **your** documents.",
-     "Build a small test set (20–50 real questions with known answers) and compare 2–3 models on it."),
-    ("🏢 Enterprise operations",
-     "Managed services added GPU indexing, Multi-AZ clusters and audit logs (e.g. Qdrant Cloud, Apr 2026).",
-     "Regulated companies (banks, healthcare) need these before they can go to production.",
-     "Mostly relevant when you move from prototype to a company-wide system."),
-    ("🌳 Vectorless retrieval",
-     "For long, well-structured documents an LLM can navigate the table of contents like a tree instead of comparing chunk vectors.",
-     "Can beat similarity search on manuals, contracts and reports where structure matters.",
-     "See the 🌳 Vectorless RAG page in the RAG app."),
 ]
 
 SUBPAGES = [
@@ -529,33 +487,8 @@ Switch to int8 (1 byte per number) → **1.5 GB**. Binary (1 bit per number) →
 
 
 def _show_whats_new() -> None:
-    st.markdown("### 📡 What's new (2026)")
-    plain_english(
-        "The basics haven't changed — embed, index, search. What changed is that search became **hybrid** "
-        "(keywords + meaning), **cheaper** (quantization, shorter vectors), able to see **images and pages**, "
-        "and ready for **big-company production** use.",
-    )
-    st.caption("Version numbers and dates below are specific releases — check the vendor's release notes before "
-               "relying on a particular feature.")
-
-    for i, (title, what, why, example) in enumerate(WHATS_NEW):
-        with st.expander(title, expanded=(i == 0)):
-            st.markdown(f"**What it is:** {what}")
-            st.markdown(f"**Why it matters:** {why}")
-            st.markdown(f"**🌍 Try it / example:** {example}")
-
-    st.markdown("#### 🧭 If you only remember three")
-    st.markdown("""
-1. **Turn on hybrid search** — it fixes the most common 'why didn't it find X?' complaints.
-2. **Turn on int8 quantization** once your collection gets big — big savings, small loss.
-3. **Test models on your own data** — leaderboards move every few months.
-""")
-
-    key_takeaways([
-        "2026's themes: **hybrid**, **cheaper memory**, **multimodal**, and **enterprise-ready**.",
-        "None of these replace the basics on the earlier pages — they're settings and options on top of them.",
-        "Measure before and after any change with a small set of real questions (recall@k).",
-    ])
+    from whats_new_2026 import show_whats_new_2026
+    show_whats_new_2026()
 
 
 # ---------------------------------------------------------------------------

@@ -48,7 +48,7 @@ def test_ingest_pdf_to_qdrant_mocked():
     mock_client.get_collections.return_value = MagicMock(collections=[])
 
     with (
-        patch("qdrant_pdf_pipeline.extract_text_from_pdf", return_value="dummy"),
+        patch("qdrant_pdf_pipeline.extract_pages_from_pdf", return_value=[(1, "dummy")]),
         patch("qdrant_pdf_pipeline.chunk_text", return_value=["chunk one", "chunk two"]),
         patch("qdrant_pdf_pipeline.embed_texts", return_value=(fake_vectors, 3, "mock-model")),
         patch("qdrant_pdf_pipeline.QdrantClient", return_value=mock_client),
@@ -66,6 +66,11 @@ def test_ingest_pdf_to_qdrant_mocked():
     assert len(result.points_preview) == 2
     assert "vector_first_k" in result.points_preview[0]
     mock_client.upsert.assert_called_once()
+    # Payload must carry FULL text + citation metadata (regression for 200-char bug)
+    points = mock_client.upsert.call_args.kwargs["points"]
+    assert points[0].payload["text"] == "chunk one"
+    assert points[0].payload["page"] == 1
+    assert points[0].payload["source_file"] == "uploaded.pdf"
 
 
 def test_delete_qdrant_collection_removes_when_exists():

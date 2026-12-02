@@ -5,6 +5,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import math
 
+from teaching_helpers import key_takeaways, simulated_note
+
 def show_knn_demo():
     st.markdown("""
     ### K-Nearest Neighbors (KNN) - Find My Top K
@@ -21,14 +23,14 @@ def show_knn_demo():
         movies = {
             "The Matrix": [0.9, 0.8, 0.1, 0.2, 0.7],  # Action, sci-fi, romance, comedy, drama
             "Inception": [0.8, 0.9, 0.2, 0.1, 0.8],
-            "Titanic": [0.1, 0.0, 0.9, 0.8, 0.9],
+            "Titanic": [0.2, 0.0, 0.9, 0.1, 0.9],
             "Blade Runner": [0.7, 0.9, 0.1, 0.0, 0.6],
-            "The Notebook": [0.0, 0.0, 0.9, 0.9, 0.8],
+            "The Notebook": [0.0, 0.0, 0.9, 0.2, 0.8],
             "The Matrix Reloaded": [0.9, 0.8, 0.1, 0.2, 0.7],
             "Interstellar": [0.6, 0.9, 0.3, 0.1, 0.8],
-            "Casablanca": [0.2, 0.0, 0.8, 0.7, 0.9],
+            "Casablanca": [0.2, 0.0, 0.8, 0.1, 0.9],
             "John Wick": [0.95, 0.3, 0.0, 0.1, 0.4],
-            "La La Land": [0.1, 0.0, 0.8, 0.9, 0.7]
+            "La La Land": [0.1, 0.0, 0.8, 0.6, 0.7]
         }
         
         # Query movie selection
@@ -58,6 +60,11 @@ def show_knn_demo():
         
         for i, (movie, similarity, vector) in enumerate(top_k, 1):
             st.write(f"{i}. **{movie}** (Similarity: {similarity:.3f})")
+        st.caption(
+            "How it works: compute cosine similarity between the query and **all 9 other movies**, sort, "
+            "keep the top K. Pick *The Matrix* and set K = 5 — the 5th result is a weak match, but KNN "
+            "returns it anyway because you asked for 5."
+        )
         
         # Visualize
         categories = ['Action', 'Sci-Fi', 'Romance', 'Comedy', 'Drama']
@@ -117,7 +124,7 @@ def show_knn_demo():
         """)
         
         st.markdown("#### ❌ KNN Limitations")
-        st.error("""
+        st.warning("""
         - **No Distance Threshold**: May return very different items
         - **Variable Quality**: Last items might be poor matches
         - **No Control**: Can't specify minimum similarity
@@ -158,7 +165,12 @@ def show_range_queries():
         
         # Query house selection
         query_house = st.selectbox("Choose a query house:", list(houses.keys()))
-        threshold = st.slider("Distance threshold:", 50, 200, 100)
+        threshold = st.slider("Distance threshold (on 0–1 scaled features):", 0.05, 1.0, 0.3, 0.05)
+        st.caption(
+            "Each feature is scaled first (price ÷ 1000, size ÷ 3000, rooms ÷ 5), otherwise square feet "
+            "would swamp everything — see the Euclidean page under 🎯 Similarity Metrics."
+        )
+        scales = [1000, 3000, 5, 5]
         
         # Calculate distances
         query_vector = houses[query_house]
@@ -166,8 +178,8 @@ def show_range_queries():
         
         for house, vector in houses.items():
             if house != query_house:
-                # Euclidean distance
-                distance = math.sqrt(sum((a - b) ** 2 for a, b in zip(query_vector, vector)))
+                # Euclidean distance on scaled features
+                distance = math.sqrt(sum(((a - b) / sc) ** 2 for a, b, sc in zip(query_vector, vector, scales)))
                 if distance <= threshold:
                     results.append((house, distance, vector))
         
@@ -176,14 +188,14 @@ def show_range_queries():
         
         st.markdown("#### 📊 Results")
         st.write(f"**Query House**: {query_house}")
-        st.write(f"**Threshold**: {threshold}")
+        st.write(f"**Threshold**: {threshold:.2f}")
         st.write(f"**Houses within range**: {len(results)}")
         
         if results:
             for house, distance, vector in results:
-                st.write(f"• **{house}** (Distance: {distance:.1f})")
+                st.write(f"• **{house}** (Distance: {distance:.2f})")
         else:
-            st.warning("No houses found within the specified range")
+            st.warning("No houses found within the specified range — normal for range queries. Raise the threshold.")
         
         # Visualize in 2D (Price vs Size)
         fig = go.Figure()
@@ -263,9 +275,9 @@ def show_range_queries():
         """)
         
         st.markdown("#### ❌ Range Query Limitations")
-        st.error("""
+        st.warning("""
         - **Variable Results**: May return too many or too few
-        - **No Ranking**: Results not ordered by similarity
+        - **Unbounded size**: a loose threshold can return thousands of results (cap it with a limit)
         - **Threshold Tuning**: Need to choose appropriate distance
         - **Performance**: Can be slow with large datasets
         """)
@@ -300,17 +312,18 @@ def show_ann_demo():
         k = st.slider("Number of results (K):", 5, 50, 10)
         
         # Simulate performance characteristics
+        # Illustrative numbers: the shape of the trade-off, not a benchmark
         if "LSH" in algorithm:
-            search_time = 1  # ms
-            accuracy = 92
+            search_time = 3  # ms
+            accuracy = 88
             memory_usage = "Low"
         elif "HNSW" in algorithm:
-            search_time = 5  # ms
+            search_time = 1  # ms
             accuracy = 98
             memory_usage = "High"
         else:  # Product Quantization
-            search_time = 3  # ms
-            accuracy = 95
+            search_time = 2  # ms
+            accuracy = 93
             memory_usage = "Very Low"
         
         # Simulate exact vs approximate search
@@ -325,12 +338,19 @@ def show_ann_demo():
             st.metric(f"{algorithm} Time", f"{search_time} ms")
         
         speedup = exact_search_time / search_time
-        st.success(f"🚀 **{speedup:.1f}x speedup** with {accuracy}% accuracy!")
+        if speedup > 1:
+            st.success(f"🚀 **{speedup:.1f}x speedup** with {accuracy}% recall!")
+        else:
+            st.info(f"🐢 At {dataset_size:,} vectors exact search is already this fast — an ANN index doesn't "
+                    "pay off yet. Drag *Dataset size* up and watch exact search fall behind.")
+        simulated_note("Times and recall figures")
+        st.caption("**Recall** = share of the true top-K results the index returns "
+                   "(98% → about 1 in 50 true matches missed).")
         
         # Accuracy vs Speed trade-off visualization
         algorithms = ["Exact Search", "LSH", "Product Quantization", "HNSW"]
-        accuracies = [100, 92, 95, 98]
-        times = [exact_search_time, 1, 3, 5]
+        accuracies = [100, 88, 93, 98]
+        times = [exact_search_time, 3, 2, 1]
         
         fig = go.Figure()
         
@@ -346,8 +366,9 @@ def show_ann_demo():
         
         fig.update_layout(
             title='Accuracy vs Speed Trade-off',
-            xaxis_title='Search Time (ms)',
-            yaxis_title='Accuracy (%)',
+            xaxis_title='Search Time (ms, log scale)',
+            xaxis_type='log',
+            yaxis_title='Recall (%)',
             height=400
         )
         
@@ -360,7 +381,7 @@ def show_ann_demo():
             "Query Type": "Approximate similarity",
             "Result Count": "Fixed (K)",
             "Accuracy": f"{accuracy}% (approximate)",
-            "Speed": f"{speedup:.1f}x faster",
+            "Speed": f"{speedup:.1f}x vs exact",
             "Memory": memory_usage
         }
         
@@ -376,7 +397,7 @@ def show_ann_demo():
         """)
         
         st.markdown("#### ❌ ANN Limitations")
-        st.error("""
+        st.warning("""
         - **Approximate**: May miss some similar vectors
         - **Parameter Tuning**: Requires optimization
         - **Quality Trade-off**: Speed vs accuracy balance
@@ -424,3 +445,12 @@ def show_query_comparison():
         st.success("**Recommended: ANN** - Fast enough for interactive applications")
     elif use_case == "Exact Results":
         st.success("**Recommended: KNN or Range Query** - Exact algorithms for precise results")
+
+
+def query_takeaways():
+    key_takeaways([
+        "**KNN** always returns exactly K results — even if the last ones are poor matches.",
+        "**Range** returns everything within a distance — could be zero or thousands.",
+        "**ANN** answers KNN using an index: much faster, ~95–99% recall.",
+        "Production systems combine them: ANN top-K + a minimum score + metadata filters.",
+    ])
